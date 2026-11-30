@@ -3,6 +3,7 @@ import { getCollection } from 'astro:content';
 import { ClientRouter } from 'astro:transitions';
 import { docUrl } from '../lib/helpers';
 import '../styles/global.css';
+import '../styles/theme.css';
 
 const entries = await getCollection('docs');
 const path = Astro.url.pathname;

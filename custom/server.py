@@ -4,7 +4,10 @@
 """
 import datetime
 import difflib
+import email.utils
+import gzip
 import http.server
+import io
 import json
 import os
 import pathlib
@@ -61,6 +64,31 @@ _LOGIN_LOCK = threading.Lock()
 PUBLIC_PREFIXES = ("/fonts/",)
 PUBLIC_FILES = ("/favicon.svg", "/logo.svg")
 SHARE_ASSET_PREFIXES = ("/fonts/", "/_astro/", "/favicon.svg", "/logo.svg")
+
+# 静态响应策略：可压缩的文本类资源 + 按目录分级的缓存时长。
+# HTML 走 no-cache（必须带 ETag 回源校验）：文档库一改就重建，缓存住会让站点看起来「没更新」。
+COMPRESSIBLE_EXTS = {".html", ".htm", ".css", ".js", ".mjs", ".json", ".svg", ".txt", ".xml", ".map", ".webmanifest"}
+GZIP_MIN_BYTES = 1024
+
+
+def cache_control_for(raw_path):
+    """按资源类别给出 Cache-Control。
+
+    _astro 文件名带内容哈希 → 可以 immutable 一年；fonts/pagefind 文件名不带哈希，
+    只能给中等时长；/files 是分享附件，走私有短缓存；其余按扩展名给一天。
+    """
+    path = urllib.parse.urlsplit(raw_path).path
+    if path.startswith("/_astro/"):
+        return "public, max-age=31536000, immutable"
+    if path.startswith("/fonts/"):
+        return "public, max-age=2592000"
+    if path.startswith("/pagefind/"):
+        return "public, max-age=86400"
+    if path.startswith("/files/"):
+        return "private, max-age=600"
+    if pathlib.PurePosixPath(path).suffix.lower() in ("", ".html", ".htm"):
+        return "no-cache"
+    return "public, max-age=86400"
 
 LOG_PATH = BASE / "wenshu.log"
 _LOG_LOCK = threading.Lock()
@@ -1283,36 +1311,62 @@ LOGIN_HTML = """<!DOCTYPE html>
   @font-face { font-family: 'Maple Mono CN'; src: url('/fonts/MapleMono-CN-Bold.woff2') format('woff2'); font-weight: 700; font-display: swap; }
   * { box-sizing: border-box; }
   html { font-synthesis: none; -webkit-font-smoothing: antialiased; }
+  :root {
+    --bg: #0a0e1a; --raise: #131d33; --line: #2c3d5f; --line-soft: #1b2740;
+    --text: #e8edf7; --muted: #8d99b3; --faint: #5d6a86;
+    --accent: #6ea8fe; --violet: #a78bfa; --red: #f87171;
+    --font-read: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
+    --shadow: 0 24px 60px rgba(0, 0, 0, .45);
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f6f8fc; --raise: #ffffff; --line: #c9d5e8; --line-soft: #dfe6f2;
+      --text: #18202f; --muted: #5d6b85; --faint: #7b8aa3;
+      --accent: #2563eb; --violet: #7c3aed; --red: #dc2626;
+      --shadow: 0 18px 44px rgba(23, 42, 84, .14);
+    }
+  }
   body {
     margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
-    background: #0a0e1a; color: #e8edf7;
+    background-color: var(--bg);
+    background-image:
+      radial-gradient(1100px 620px at 82% -8%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 62%),
+      radial-gradient(900px 520px at -8% 102%, color-mix(in srgb, var(--violet) 12%, transparent), transparent 64%);
+    background-attachment: fixed;
+    color: var(--text);
     font-family: 'Maple Mono CN', Consolas, monospace;
   }
   .card {
-    width: min(400px, calc(100% - 40px)); background: #111a2e;
-    border: 1px solid #1d2a45; border-radius: 18px; padding: 32px 30px 28px;
-    box-shadow: 0 24px 60px rgba(0, 0, 0, .45);
+    width: min(400px, calc(100% - 40px));
+    background: color-mix(in srgb, var(--raise) 78%, transparent);
+    -webkit-backdrop-filter: blur(20px) saturate(150%);
+    backdrop-filter: blur(20px) saturate(150%);
+    border: 1px solid var(--line-soft); border-radius: 20px; padding: 32px 30px 28px;
+    box-shadow: var(--shadow);
   }
   .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
   .brand img { width: 40px; height: 40px; }
-  .brand h1 { margin: 0; font-size: 24px; letter-spacing: 3px; color: #6ea8fe; }
-  .sub { margin: 0 0 24px; color: #8d99b3; font-size: 12.5px; letter-spacing: .5px; }
-  label { display: block; font-size: 12px; color: #8d99b3; margin-bottom: 8px; }
+  .brand h1 { margin: 0; font-family: var(--font-read); font-size: 24px; font-weight: 700; letter-spacing: 1px; color: var(--accent); }
+  .sub { margin: 0 0 24px; color: var(--muted); font-size: 12.5px; letter-spacing: 0; }
+  label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 8px; }
   input[type=password] {
     width: 100%; height: 42px; padding: 0 14px; font-size: 14px;
-    background: #0f1627; color: #e8edf7; border: 1px solid #1d2a45; border-radius: 10px;
+    background: color-mix(in srgb, var(--bg) 60%, var(--raise)); color: var(--text);
+    border: 1px solid var(--line); border-radius: 11px;
     outline: none; font-family: inherit;
+    transition: border-color .16s ease, box-shadow .16s ease;
   }
-  input[type=password]:focus { border-color: #6ea8fe; box-shadow: 0 0 0 3px rgba(110,168,254,.14); }
+  input[type=password]:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
   button {
     width: 100%; height: 42px; margin-top: 18px; cursor: pointer;
-    background: linear-gradient(135deg, #6ea8fe, #a78bfa); color: #0a0e1a;
-    border: 0; border-radius: 10px; font-size: 14px; font-weight: 700; font-family: inherit;
-    letter-spacing: 2px;
+    background: linear-gradient(135deg, var(--accent), var(--violet)); color: var(--bg);
+    border: 0; border-radius: 11px; font-size: 14px; font-weight: 700; font-family: inherit;
+    letter-spacing: 1px;
+    transition: filter .16s ease, transform .16s ease;
   }
-  button:hover { filter: brightness(1.08); }
-  .error { margin-top: 14px; color: #f87171; font-size: 12.5px; }
-  .foot { margin-top: 20px; color: #5d6a86; font-size: 11.5px; }
+  button:hover { filter: brightness(1.08); transform: translateY(-1px); }
+  .error { margin-top: 14px; color: var(--red); font-size: 12.5px; }
+  .foot { margin-top: 20px; color: var(--faint); font-size: 11.5px; }
 </style>
 </head>
 <body>
@@ -1343,25 +1397,50 @@ SHARE_NOTICE_HTML = """<!DOCTYPE html>
   @font-face { font-family: 'Maple Mono CN'; src: url('/fonts/MapleMono-CN-Regular.woff2') format('woff2'); font-weight: 400; font-display: swap; }
   * { box-sizing: border-box; }
   html { font-synthesis: none; -webkit-font-smoothing: antialiased; }
+  :root {
+    --bg: #0a0e1a; --raise: #131d33; --line: #2c3d5f; --line-soft: #1b2740;
+    --text: #e8edf7; --muted: #8d99b3; --faint: #5d6a86;
+    --accent: #6ea8fe; --violet: #a78bfa;
+    --font-read: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
+    --shadow: 0 24px 60px rgba(0,0,0,.45);
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f6f8fc; --raise: #ffffff; --line: #c9d5e8; --line-soft: #dfe6f2;
+      --text: #18202f; --muted: #5d6b85; --faint: #7b8aa3;
+      --accent: #2563eb; --violet: #7c3aed;
+      --shadow: 0 18px 44px rgba(23, 42, 84, .14);
+    }
+  }
   body {
     margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
-    background: #0a0e1a; color: #e8edf7;
+    background-color: var(--bg);
+    background-image:
+      radial-gradient(1100px 620px at 82% -8%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 62%),
+      radial-gradient(900px 520px at -8% 102%, color-mix(in srgb, var(--violet) 12%, transparent), transparent 64%);
+    background-attachment: fixed;
+    color: var(--text);
     font-family: 'Maple Mono CN', Consolas, monospace;
   }
   .card {
-    width: min(440px, calc(100% - 40px)); background: #111a2e;
-    border: 1px solid #1d2a45; border-radius: 18px; padding: 34px 30px 28px;
-    box-shadow: 0 24px 60px rgba(0,0,0,.45);
+    width: min(440px, calc(100% - 40px));
+    background: color-mix(in srgb, var(--raise) 78%, transparent);
+    -webkit-backdrop-filter: blur(20px) saturate(150%);
+    backdrop-filter: blur(20px) saturate(150%);
+    border: 1px solid var(--line-soft); border-radius: 20px; padding: 34px 30px 28px;
+    box-shadow: var(--shadow);
   }
-  h1 { margin: 0 0 10px; font-size: 20px; letter-spacing: 1px; color: #6ea8fe; }
-  p { margin: 0 0 10px; font-size: 13.5px; line-height: 1.85; color: #c3ccdf; }
-  .muted { color: #8d99b3; font-size: 12.5px; }
-  .foot { margin-top: 22px; padding-top: 16px; border-top: 1px solid #1d2a45; }
+  h1 { margin: 0 0 10px; font-family: var(--font-read); font-size: 21px; font-weight: 700; letter-spacing: 0; color: var(--accent); }
+  p { margin: 0 0 10px; font-family: var(--font-read); font-size: 13.5px; line-height: 1.85; color: color-mix(in srgb, var(--text) 88%, var(--muted)); }
+  .muted { color: var(--muted); font-size: 12.5px; }
+  .foot { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line-soft); }
   a.btn {
-    display: inline-block; margin-top: 14px; padding: 9px 18px; border-radius: 10px;
-    background: linear-gradient(135deg, #6ea8fe, #a78bfa); color: #0a0e1a;
-    font-size: 13px; font-weight: 700; text-decoration: none; letter-spacing: 1px;
+    display: inline-block; margin-top: 14px; padding: 9px 18px; border-radius: 11px;
+    background: linear-gradient(135deg, var(--accent), var(--violet)); color: var(--bg);
+    font-size: 13px; font-weight: 700; text-decoration: none; letter-spacing: 0;
+    transition: filter .16s ease, transform .16s ease;
   }
+  a.btn:hover { filter: brightness(1.08); transform: translateY(-1px); }
 </style>
 </head>
 <body>
@@ -1390,6 +1469,102 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if '"GET /fonts/' in line or '"GET /_astro/' in line or '"GET /pagefind/' in line:
             return
         log_line(line)
+
+    # ---------- 静态响应：缓存头 + gzip ----------
+    def _not_modified(self, etag, mtime):
+        """ETag 优先、If-Modified-Since 兜底：命中则 304，省掉整篇正文。"""
+        inm = self.headers.get("If-None-Match")
+        if inm:
+            return etag in [t.strip() for t in inm.split(",")]
+        ims = self.headers.get("If-Modified-Since")
+        if not ims:
+            return False
+        try:
+            since = email.utils.parsedate_to_datetime(ims)
+        except (TypeError, ValueError, OverflowError):
+            return False
+        if since is None:
+            return False
+        if since.tzinfo is None:
+            since = since.replace(tzinfo=datetime.timezone.utc)
+        return datetime.datetime.fromtimestamp(mtime, datetime.timezone.utc).replace(microsecond=0) <= since
+
+    def _gzip_ok(self, path, size):
+        if size < GZIP_MIN_BYTES:
+            return False
+        if pathlib.PurePosixPath(path).suffix.lower() not in COMPRESSIBLE_EXTS:
+            return False
+        accept = self.headers.get("Accept-Encoding", "")
+        return "gzip" in accept.lower()
+
+    def send_head(self):
+        """替换标准库实现：补 Cache-Control / ETag / Vary，并对文本资源按需 gzip。
+
+        其余行为（目录 301、index 页、404）与标准库保持一致，避免分叉。
+        """
+        path = self.translate_path(self.path)
+        if os.path.isdir(path):
+            parts = urllib.parse.urlsplit(self.path)
+            if not parts.path.endswith(("/", "%2f", "%2F")):
+                self.send_response(301)
+                self.send_header("Location", urllib.parse.urlunsplit(
+                    (parts[0], parts[1], parts[2] + "/", parts[3], parts[4])))
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return None
+            for index in self.index_pages:
+                candidate = os.path.join(path, index)
+                if os.path.isfile(candidate):
+                    path = candidate
+                    break
+            else:
+                return self.list_directory(path)
+        ctype = self.guess_type(path)
+        if path.endswith("/"):
+            self.send_error(404, "File not found")
+            return None
+        try:
+            handle = open(path, "rb")
+        except OSError:
+            self.send_error(404, "File not found")
+            return None
+        try:
+            stat = os.fstat(handle.fileno())
+            etag = 'W/"%x-%x"' % (stat.st_size, int(stat.st_mtime))
+            cache = cache_control_for(self.path)
+            if self._not_modified(etag, stat.st_mtime):
+                self.send_response(304)
+                self.send_header("ETag", etag)
+                self.send_header("Cache-Control", cache)
+                self.end_headers()
+                handle.close()
+                return None
+            compressible = pathlib.PurePosixPath(path).suffix.lower() in COMPRESSIBLE_EXTS
+            body = None
+            if self._gzip_ok(path, stat.st_size):
+                body = gzip.compress(handle.read(), 6)
+                self.send_response(200)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Content-Encoding", "gzip")
+                self.send_header("Vary", "Accept-Encoding")
+                self.send_header("Content-Length", str(len(body)))
+            else:
+                self.send_response(200)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Content-Length", str(stat.st_size))
+                if compressible:
+                    self.send_header("Vary", "Accept-Encoding")
+            self.send_header("Last-Modified", self.date_time_string(stat.st_mtime))
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", cache)
+            self.end_headers()
+            if body is not None:
+                handle.close()
+                return io.BytesIO(body)
+            return handle
+        except Exception:
+            handle.close()
+            raise
 
     # ---------- 工具 ----------
     def cookies(self):

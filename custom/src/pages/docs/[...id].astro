@@ -6,6 +6,7 @@ import TypeBadge from '../../components/TypeBadge.astro';
 import { docUrl, fmtDate, typeText, versionFamilies } from '../../lib/helpers';
 import { buildDiff } from '../../lib/diff';
 import fileKeys from '../../../scripts/file_keys.json';
+import '../../styles/doc-theme.css';
 
 export async function getStaticPaths() {
   const entries = await getCollection('docs');
@@ -51,6 +52,7 @@ const flipCopy = `请将文枢文档「${entry.data.title}」的状态从 pendin
   {/* 面包屑与 URL 逐段对应：项目 › 领域 › 类型 › 标题。
       路径里的第二段就是领域（主题不进路径），所以这里不再出现主题，
       主题改在右侧信息面板里看。领域/类型没有独立页面，点进去是项目页的筛选视图。 */}
+  <div class="doc-page">
   <div class="breadcrumb">
     <a href={`/projects/${encodeURIComponent(entry.data.project)}/`}>{entry.data.project}</a>
     {' › '}
@@ -248,6 +250,7 @@ const flipCopy = `请将文枢文档「${entry.data.title}」的状态从 pendin
       </p>
       <div class="share-error" id="share-error" hidden></div>
     </div>
+  </div>
   </div>
 
   <script is:inline data-astro-rerun>

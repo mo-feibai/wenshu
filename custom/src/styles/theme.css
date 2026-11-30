@@ -1,0 +1,582 @@
+/* ============ 文枢 · 全局视觉层（theme.css） ============
+   在 global.css 之后加载，只做「增强」不改结构：
+   1) 分层表面 token —— 卡片 / 下沉底 / 边界三层拉开差距
+   2) 排版层次 —— 标题与正文换阅读字体，字号收敛为 8 档
+   3) 玻璃模糊 —— 只用于固定层（顶栏 / 侧栏 / 右栏 / 弹窗 / 浮层）
+   4) 动效 —— 只碰 transform 与 opacity，且尊重 prefers-reduced-motion
+   作用域说明：ClientRouter 会整体替换 <body>，样式挂 <html> 上的 token，
+   不依赖任何 body class，换页后依然有效。 */
+
+/* ---------- 1. 分层表面 token ---------- */
+[data-theme='dark'] {
+  --s-raise: #131d33;
+  --s-raise-2: #17223a;
+  --s-sunken: #070b14;
+  --s-line: #2c3d5f;
+  --s-line-soft: #1b2740;
+  --s-glow: rgba(110, 168, 254, 0.16);
+  --s-glow-2: rgba(167, 139, 250, 0.12);
+  --e-1: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --e-2: 0 6px 18px rgba(0, 0, 0, 0.3), 0 1px 2px rgba(0, 0, 0, 0.22);
+  --e-3: 0 18px 44px rgba(0, 0, 0, 0.42), 0 2px 6px rgba(0, 0, 0, 0.24);
+  --glass-bg: rgba(13, 19, 34, 0.62);
+  --glass-line: rgba(120, 150, 200, 0.14);
+}
+[data-theme='light'] {
+  --s-raise: #ffffff;
+  --s-raise-2: #f7f9fe;
+  --s-sunken: #eaeff8;
+  --s-line: #c9d5e8;
+  --s-line-soft: #dfe6f2;
+  --s-glow: rgba(37, 99, 235, 0.1);
+  --s-glow-2: rgba(124, 58, 237, 0.08);
+  --e-1: 0 1px 2px rgba(23, 42, 84, 0.06);
+  --e-2: 0 6px 18px rgba(23, 42, 84, 0.08), 0 1px 2px rgba(23, 42, 84, 0.05);
+  --e-3: 0 18px 44px rgba(23, 42, 84, 0.14), 0 2px 6px rgba(23, 42, 84, 0.06);
+  --glass-bg: rgba(255, 255, 255, 0.66);
+  --glass-line: rgba(23, 42, 84, 0.1);
+}
+:root {
+  --font-read: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Source Han Sans SC', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --t-xs: 11.5px;
+  --t-sm: 12.5px;
+  --t-base: 13.5px;
+  --t-md: 15px;
+  --t-lg: 18px;
+  --t-xl: 21px;
+  --t-2xl: 27px;
+  --t-3xl: 32px;
+}
+
+/* 环境光：给所有玻璃层提供可折射的底，避免 blur 后是一块死灰 */
+body {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(1100px 620px at 82% -8%, var(--s-glow), transparent 62%),
+    radial-gradient(900px 520px at -8% 102%, var(--s-glow-2), transparent 64%);
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+}
+
+/* ---------- 2. 排版层次 ---------- */
+.hero h1,
+.project-hero h1,
+.doc-head h1,
+.section-title,
+.project-groups .type-group h2,
+.entry-card h3,
+.project-card h3,
+.stat .num,
+.share-card h3,
+.brand {
+  font-family: var(--font-read);
+  letter-spacing: 0;
+}
+.hero h1,
+.project-hero h1 {
+  font-size: var(--t-3xl);
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.3px;
+}
+.hero p,
+.project-hero p {
+  font-family: var(--font-read);
+  font-size: var(--t-md);
+  color: var(--muted);
+  line-height: 1.7;
+}
+.section-title {
+  font-size: var(--t-lg);
+  font-weight: 700;
+  letter-spacing: -0.2px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 34px 0 16px;
+}
+.section-title::before {
+  content: '';
+  width: 3px;
+  height: 16px;
+  border-radius: 2px;
+  background: linear-gradient(to bottom, var(--accent), var(--violet));
+  flex: none;
+}
+.project-groups .type-group h2 {
+  font-size: var(--t-lg);
+  font-weight: 700;
+}
+.entry-card h3,
+.project-card h3 {
+  font-size: var(--t-md);
+  font-weight: 600;
+  line-height: 1.45;
+}
+.stat .num {
+  font-size: var(--t-2xl);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.5px;
+}
+.stat .label,
+.project-card .meta,
+.entry-card .meta,
+.entry-card .summary,
+.entry-card .date {
+  font-size: var(--t-sm);
+}
+.brand {
+  letter-spacing: 1px;
+  font-weight: 700;
+}
+.brand-sub {
+  font-size: var(--t-xs);
+  letter-spacing: 0.4px;
+}
+
+/* 中文没有大小写：所有 uppercase + letter-spacing 的「小标签」全部改回正常写法，
+   否则只会让字散开、更像机器生成的界面 */
+.side-project-name,
+.meta-rail h4,
+.meta-toggle,
+.toc-title,
+.toc-head,
+.pending-table th {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: var(--t-xs);
+  font-weight: 600;
+  color: var(--muted);
+}
+.side-project-name { color: var(--faint); font-size: var(--t-sm); }
+.side-topic,
+.side-domain-link { font-size: var(--t-base); }
+.nav-item { font-size: var(--t-base); }
+
+/* ---------- 3. 分层表面：卡片 / 底纹 / 边界 ---------- */
+.stat,
+.project-card,
+.entry-card,
+.pending-table,
+.project-toc,
+.rail-card,
+.diff-block {
+  background: var(--s-raise);
+  border-color: var(--s-line-soft);
+  box-shadow: var(--e-2);
+}
+.stat,
+.project-card,
+.entry-card { border-radius: 16px; }
+.project-card:hover,
+.entry-card:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--s-line));
+  box-shadow: var(--e-3);
+}
+.stat {
+  position: relative;
+  overflow: hidden;
+}
+.stat::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  background: linear-gradient(to right, transparent, color-mix(in srgb, var(--accent) 45%, transparent), transparent);
+}
+.pending-table th { background: var(--s-raise-2); border-bottom-color: var(--s-line-soft); }
+.pending-table td { border-bottom-color: var(--s-line-soft); }
+.prose pre { background: var(--s-sunken) !important; border-color: var(--s-line-soft); box-shadow: var(--e-1); }
+.prose blockquote { background: var(--s-raise-2); border-left-color: var(--s-line); }
+.prose th { background: var(--s-raise-2); }
+.prose th, .prose td { border-color: var(--s-line-soft); }
+
+/* ---------- 3.5 代码高亮：shiki 双主题 ----------
+   构建期只输出 --shiki-light / --shiki-dark（astro.config.mjs 里 defaultColor: false），
+   不再有写死的内联 color。之前是单主题 github-dark，深色字色被 --s-sunken 的浅底
+   反衬成「浅灰字 + 近白底」，浅色主题下几乎不可读。 */
+.astro-code,
+.astro-code span {
+  color: var(--shiki-light, inherit);
+}
+[data-theme='dark'] .astro-code,
+[data-theme='dark'] .astro-code span {
+  color: var(--shiki-dark, inherit);
+}
+/* 首屏脚本还没写 data-theme 时跟随系统，避免闪一帧浅色 */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .astro-code,
+  :root:not([data-theme]) .astro-code span { color: var(--shiki-dark, inherit); }
+}
+/* 复制按钮跟随代码底色，浅色主题下不再是一块黑 */
+.prose .code-copy {
+  background: var(--s-raise-2);
+  border-color: var(--s-line);
+  color: var(--muted);
+}
+.prose .code-copy:hover {
+  background: var(--s-raise);
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--s-line));
+  color: var(--accent);
+}
+
+/* ---------- 4. 玻璃模糊：只用于固定层与浮层 ---------- */
+.topbar {
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
+  border-bottom-color: var(--glass-line);
+  box-shadow: 0 1px 0 var(--glass-line), 0 6px 24px rgba(0, 0, 0, 0.12);
+}
+.sidebar {
+  background: color-mix(in srgb, var(--bg-soft) 62%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+  border-right-color: var(--glass-line);
+}
+.sidebar-footer {
+  background: linear-gradient(to top, color-mix(in srgb, var(--bg-soft) 92%, transparent) 68%, transparent);
+}
+.rail-card,
+.project-toc {
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  backdrop-filter: blur(16px) saturate(150%);
+  border-color: var(--glass-line);
+  box-shadow: var(--e-2);
+}
+.rail-card { border-radius: 16px; }
+.search-results,
+.search-nav,
+.share-card {
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
+  border-color: var(--glass-line);
+  box-shadow: var(--e-3);
+}
+.share-card { border-radius: 18px; }
+.share-modal {
+  background: rgba(4, 8, 18, 0.55);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+/* ---------- 5. 动效：只碰 transform / opacity ---------- */
+@keyframes ws-rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ws-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+/* 不给 .doc-grid / .shell 这类容器加 transform：会让内部的 position:fixed 失效 */
+.hero,
+.project-hero,
+.stats,
+.grid,
+.cards,
+.section-title,
+.chips,
+.pending-table,
+.project-groups .type-group {
+  animation: ws-rise 0.42s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+.stats,
+.chips { animation-delay: 0.04s; }
+.grid,
+.cards,
+.pending-table { animation-delay: 0.08s; }
+.project-groups .type-group:nth-child(2) { animation-delay: 0.06s; }
+.project-groups .type-group:nth-child(3) { animation-delay: 0.1s; }
+.project-groups .type-group:nth-child(4) { animation-delay: 0.14s; }
+.topbar { animation: ws-fade 0.3s ease both; }
+
+.badge,
+.chip,
+.copy-btn,
+.nav-item,
+.side-topic,
+.project-card,
+.entry-card,
+.stat,
+.icon-btn,
+#theme-toggle,
+.rail-card,
+.project-toc {
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease,
+    box-shadow 0.2s ease,
+    transform 0.18s ease;
+}
+.chip:hover,
+.copy-btn:hover { border-color: color-mix(in srgb, var(--accent) 60%, var(--s-line)); }
+.nav-item:hover,
+.side-topic:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+
+/* 滚动条：细一点，和玻璃层不打架 */
+.sidebar,
+.rail-card,
+.project-toc,
+.prose pre,
+.mshare-list {
+  scrollbar-width: thin;
+  scrollbar-color: var(--s-line) transparent;
+}
+.sidebar::-webkit-scrollbar,
+.rail-card::-webkit-scrollbar,
+.project-toc::-webkit-scrollbar,
+.prose pre::-webkit-scrollbar,
+.mshare-list::-webkit-scrollbar { width: 8px; height: 8px; }
+.sidebar::-webkit-scrollbar-thumb,
+.rail-card::-webkit-scrollbar-thumb,
+.project-toc::-webkit-scrollbar-thumb,
+.prose pre::-webkit-scrollbar-thumb,
+.mshare-list::-webkit-scrollbar-thumb {
+  background: var(--s-line);
+  border-radius: 999px;
+}
+.sidebar::-webkit-scrollbar-track,
+.rail-card::-webkit-scrollbar-track,
+.project-toc::-webkit-scrollbar-track { background: transparent; }
+
+/* ---------- 6. 补齐：此前只在 global.css 里有旧扁平样式的组件 ---------- */
+
+/* 6.1 首页 hero（带 logo 的一行） */
+.hero-home { gap: 16px; align-items: center; }
+.hero-home .hero-logo {
+  width: 52px; height: 52px; flex: none;
+  filter: drop-shadow(0 6px 16px color-mix(in srgb, var(--accent) 28%, transparent));
+}
+
+/* 6.2 项目页统计行 */
+.project-stats {
+  display: flex; gap: 18px; flex-wrap: wrap;
+  color: var(--muted); font-size: var(--t-sm);
+  font-variant-numeric: tabular-nums;
+}
+.project-stats b {
+  color: var(--text);
+  font-family: var(--font-read);
+  font-size: var(--t-md);
+  font-weight: 700;
+}
+
+/* 6.3 侧栏与顶栏计数徽章 */
+.badge-count {
+  min-width: 20px; height: 20px; padding: 0 6px;
+  border-radius: 999px;
+  background: var(--s-raise-2);
+  border: 1px solid var(--s-line-soft);
+  color: var(--muted);
+  font-size: var(--t-xs); font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.badge-count.warning {
+  background: var(--amber-soft);
+  border-color: color-mix(in srgb, var(--amber) 32%, transparent);
+  color: var(--amber);
+}
+
+/* 6.4 类型过滤条 / 待办筛选 chips */
+.type-filter,
+.chips { gap: 8px; flex-wrap: wrap; }
+.chip {
+  background: var(--s-raise);
+  border: 1px solid var(--s-line-soft);
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: var(--t-sm);
+  font-weight: 600;
+  box-shadow: var(--e-1);
+}
+.chip:hover {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--s-line));
+}
+.chip.active {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  box-shadow: var(--e-2);
+}
+.chip .n,
+.chip span[data-chip-count] {
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+.chip.active .n,
+.chip.active span[data-chip-count] { color: inherit; }
+
+/* 6.5 待办看板表格：行操作列与主题列 */
+.pending-table td.row-actions { white-space: nowrap; }
+.pending-table td.row-actions .copy-btn {
+  margin-right: 6px;
+  padding: 3px 10px;
+  font-size: var(--t-xs);
+  border-radius: 7px;
+}
+.pending-table td.row-actions .copy-btn:last-child { margin-right: 0; }
+.pending-table .topic-cell {
+  max-width: 150px;
+  color: var(--muted);
+  font-size: var(--t-sm);
+}
+/* 归档区（details）与主表拉开层次 */
+.stale-section {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px dashed var(--s-line-soft);
+}
+.stale-section > summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: var(--t-base);
+  font-weight: 600;
+  padding: 6px 0;
+}
+.stale-section > summary:hover { color: var(--text); }
+.stale-section[open] > summary { color: var(--text); }
+
+/* 6.6 分享管理表 */
+.shares-scroll {
+  border: 1px solid var(--s-line-soft);
+  border-radius: 16px;
+  background: var(--s-raise);
+  box-shadow: var(--e-2);
+  overflow: auto;
+}
+.shares-table { border: 0; background: transparent; }
+.shares-table th {
+  background: var(--s-raise-2);
+  color: var(--muted);
+  font-size: var(--t-xs);
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  border-bottom: 1px solid var(--s-line-soft);
+}
+.shares-table td {
+  border-bottom: 1px solid var(--s-line-soft);
+  font-size: var(--t-sm);
+}
+.shares-table tr:last-child td { border-bottom: 0; }
+.shares-table tr:hover td { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.shares-table td.mono { font-variant-numeric: tabular-nums; color: var(--muted); }
+
+/* 6.7 话题页时间线 */
+.timeline { padding-left: 26px; }
+.timeline::before {
+  background: linear-gradient(to bottom,
+    color-mix(in srgb, var(--accent) 45%, transparent),
+    var(--s-line-soft) 60%,
+    transparent);
+  width: 2px;
+}
+.tl-item { margin-bottom: 16px; }
+.tl-dot {
+  border: 2px solid var(--bg);
+  box-shadow: 0 0 0 1px var(--s-line-soft);
+}
+.tl-dot.pending { box-shadow: 0 0 0 4px var(--amber-soft); }
+
+/* 6.8 版本链 */
+.version-chain { gap: 6px; }
+.version-chip {
+  background: var(--s-raise-2);
+  border: 1px solid var(--s-line-soft);
+  color: var(--muted);
+  border-radius: 8px;
+  padding: 2px 9px;
+  font-size: var(--t-xs);
+  font-variant-numeric: tabular-nums;
+  transition: border-color 0.16s ease, color 0.16s ease;
+}
+.version-chip:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--s-line)); color: var(--text); }
+.version-chip.current {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  color: var(--accent);
+  font-weight: 600;
+}
+.version-arrow { color: var(--faint); font-size: var(--t-xs); }
+
+/* 6.9 附件清单 */
+.asset-list { gap: 6px; }
+.asset-list a {
+  display: inline-flex; align-items: baseline; gap: 8px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  color: var(--accent);
+  font-size: var(--t-sm);
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+.asset-list a:hover {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 25%, transparent);
+  text-decoration: none;
+}
+.asset-date {
+  color: var(--faint);
+  font-size: var(--t-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 6.10 右栏目录链接（toc-link 在项目页右栏） */
+.toc-link {
+  color: var(--muted);
+  font-size: var(--t-sm);
+  border-left: 2px solid var(--s-line-soft);
+  padding: 3px 0 3px 10px;
+  transition: color 0.16s ease, border-color 0.16s ease;
+}
+.toc-link:hover { color: var(--text); border-left-color: color-mix(in srgb, var(--accent) 45%, var(--s-line)); }
+.toc-link.active { color: var(--accent); border-left-color: var(--accent); font-weight: 600; }
+
+/* 6.11 表格内的徽章与等宽列（评审/分享页） */
+.pending-table .badge,
+.shares-table .badge { font-size: var(--t-xs); padding: 2px 8px; }
+.pending-table td.mono,
+.shares-table td.mono { font-variant-numeric: tabular-nums; }
+
+/* 6.12 归档/危险动作按钮 */
+.copy-btn.danger {
+  color: var(--red);
+  border-color: color-mix(in srgb, var(--red) 38%, transparent);
+}
+.copy-btn.danger:hover {
+  background: color-mix(in srgb, var(--red) 12%, transparent);
+  border-color: color-mix(in srgb, var(--red) 60%, transparent);
+}
+
+
+@media (prefers-reduced-motion: reduce) {
+  .hero,
+  .project-hero,
+  .stats,
+  .grid,
+  .cards,
+  .section-title,
+  .chips,
+  .pending-table,
+  .project-groups .type-group,
+  .topbar {
+    animation: none !important;
+  }
+  * { transition-duration: 0.01ms !important; }
+}
+
+@media (max-width: 980px) {
+  .topbar,
+  .sidebar { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .hero h1,
+  .project-hero h1 { font-size: 26px; }
+  .section-title { font-size: var(--t-md); }
+}
