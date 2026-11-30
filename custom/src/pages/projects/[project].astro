@@ -47,6 +47,7 @@ const groups = types
   }))
   .filter((g) => g.list.length > 0);
 const historical = docs.filter((d) => !isCurrent(d));
+const currentDocs = docs.filter(isCurrent).sort((a, b) => b.date.localeCompare(a.date));
 ---
 <Base>
 <div class="project-layout">
@@ -58,6 +59,9 @@ const historical = docs.filter((d) => !isCurrent(d));
     <span>当前版 <b>{stats.cur}</b></span>
     <span>历史版 <b>{stats.hist}</b></span>
   </div>
+</section>
+
+<div class="project-sticky-bar">
   <div class="project-search">
     <input id="pq" type="search" placeholder="在本项目内搜索" autocomplete="off" />
     <div id="pq-results" class="search-results" hidden></div>
@@ -77,7 +81,7 @@ const historical = docs.filter((d) => !isCurrent(d));
       </div>
     </div>
   )}
-</section>
+</div>
 
 <div class="share-modal" id="pshare-modal" hidden>
   <div class="share-card">
@@ -112,21 +116,16 @@ const historical = docs.filter((d) => !isCurrent(d));
 </div>
 
 <section class="project-groups">
-  {groups.map((g) => (
-    <div class="type-group" id={`type-${g.type}`}>
-      <h2>{g.type} <span class="count">{g.list.length} 篇</span></h2>
-      <div class="project-cards">
-        {g.list.map((d) => (
-          <article class="project-card" data-domain={d.domain || '未分领域'}>
-            <h3><a href={d.url}>{d.title}</a></h3>
-            <p class="meta">{d.domain || '未分领域'} · {d.topic}{d.date ? ` · ${d.date}` : ''}</p>
-            {d.summary && <p class="summary">{d.summary}</p>}
-          </article>
-        ))}
-      </div>
-    </div>
-  ))}
-  {groups.length === 0 && <p class="empty">该筛选下暂无可访问文档</p>}
+  <div class="project-cards">
+    {currentDocs.map((d) => (
+      <article class="project-card" data-domain={d.domain || '未分领域'} data-type={d.type}>
+        <h3><a href={d.url}>{d.title}</a></h3>
+        <p class="meta">{d.type} · {d.domain || '未分领域'} · {d.topic}{d.date ? ` · ${d.date}` : ''}</p>
+        {d.summary && <p class="summary">{d.summary}</p>}
+      </article>
+    ))}
+  </div>
+  {currentDocs.length === 0 && <p class="empty">该筛选下暂无可访问文档</p>}
 </section>
 
 {historical.length > 0 && (
@@ -146,18 +145,6 @@ const historical = docs.filter((d) => !isCurrent(d));
 )}
 </div>
 
-<aside class="project-toc">
-  <div class="toc-title">本页目录 <span class="count">{stats.cur} 篇</span></div>
-  {groups.map((g) => (
-    <div class="toc-group" data-type={g.type}>
-      <div class="toc-head">{g.type} <span class="count">{g.list.length}</span></div>
-      {g.list.map((d) => (
-        <a class="toc-link" href={d.url} title={d.title}>{d.title}</a>
-      ))}
-    </div>
-  ))}
-  {groups.length === 0 && <p class="empty">当前筛选下暂无文档</p>}
-</aside>
 </div>
 
 <script is:inline data-astro-rerun define:vars={{ projectName: project }}>
@@ -174,18 +161,6 @@ const historical = docs.filter((d) => !isCurrent(d));
       document.querySelectorAll('.project-groups .project-card').forEach((c) => {
         if (c.dataset.domain !== curDomain) c.remove();
       });
-      document.querySelectorAll('.project-groups .type-group').forEach((g) => {
-        if (!g.querySelector('.project-card')) g.remove();
-      });
-      /* 右侧目录同步按领域裁剪（构建期无 query，只能客户端处理） */
-      document.querySelectorAll('.project-toc .toc-link').forEach((a) => {
-        const card = [...document.querySelectorAll('.project-groups .project-card')]
-          .find((c) => c.querySelector('a')?.getAttribute('href') === a.getAttribute('href'));
-        if (!card) a.remove();
-      });
-      document.querySelectorAll('.project-toc .toc-group').forEach((g) => {
-        if (!g.querySelector('.toc-link')) g.remove();
-      });
       const hist = document.querySelector('.project-historical');
       if (hist) hist.remove();
       const stats = document.querySelector('.project-stats');
@@ -193,11 +168,8 @@ const historical = docs.filter((d) => !isCurrent(d));
     };
     const applyFilter = (t) => {
       curType = t;
-      document.querySelectorAll('.project-groups .type-group').forEach((g) => {
-        g.style.display = (t === 'all' || g.id === 'type-' + t) ? '' : 'none';
-      });
-      document.querySelectorAll('.project-toc .toc-group').forEach((g) => {
-        g.style.display = (t === 'all' || g.dataset.type === t) ? '' : 'none';
+      document.querySelectorAll('.project-groups .project-card').forEach((c) => {
+        c.style.display = (t === 'all' || c.dataset.type === t) ? '' : 'none';
       });
       if (filter) {
         filter.querySelectorAll('.chip').forEach((c) => {
@@ -221,27 +193,36 @@ const historical = docs.filter((d) => !isCurrent(d));
       });
     }
 
-    /* ---------- 项目内搜索（Pagefind，按 project 过滤） ---------- */
+    /* ---------- 项目内搜索（本地过滤页面卡片） ----------
+       卡片已渲染在 DOM 中，本地过滤即时且确定；不再依赖 Pagefind 异步初始化，
+       避免冷启动时 WASM/索引未就绪或部署后旧索引缓存误报「无结果」。 */
     const pq = document.getElementById('pq');
     const pbox = document.getElementById('pq-results');
     if (pq && pbox) {
-      let engine = null;
       const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
-      const statusText = { pending: '待处理', executed: '已执行', implemented: '已实现', draft: '草稿', final: '定稿', accepted: '已采纳', archived: '已归档' };
-      pq.addEventListener('input', debounce(async () => {
-        const q = pq.value.trim();
+      const cards = [...document.querySelectorAll('.project-card')].map((el) => {
+        const a = el.querySelector('h3 a');
+        const metaEl = el.querySelector('.meta');
+        const sumEl = el.querySelector('.summary');
+        const title = a ? (a.textContent || '').trim() : '';
+        const meta = metaEl ? (metaEl.textContent || '').trim() : '';
+        const summary = sumEl ? (sumEl.textContent || '').trim() : '';
+        return { url: a ? a.getAttribute('href') : '', title, meta, summary,
+                 hay: (title + ' ' + meta + ' ' + summary).toLowerCase() };
+      });
+      const mark = (s, q) => {
+        const i = s.toLowerCase().indexOf(q);
+        return i < 0 ? esc(s) : esc(s.slice(0, i)) + '<mark>' + esc(s.slice(i, i + q.length)) + '</mark>' + esc(s.slice(i + q.length));
+      };
+      pq.addEventListener('input', debounce(() => {
+        const q = pq.value.trim().toLowerCase();
         if (!q) { pbox.hidden = true; pbox.innerHTML = ''; return; }
-        try {
-          if (!engine) engine = await import('/pagefind/pagefind.js');
-          const search = await engine.search(q, { filters: { project: [projectName] } });
-          const top = search.results.slice(0, 8);
-          const data = await Promise.all(top.map((r) => r.data()));
-          pbox.innerHTML = data.length
-            ? data.map((d) => `<a href="${d.url}?q=${encodeURIComponent(q)}"><b>${esc((d.meta && d.meta.title) || q)}</b><span>${esc([d.meta && d.meta.type && d.meta.type.toUpperCase(), d.meta && statusText[d.meta.status]].filter(Boolean).join(' · '))}</span>${d.excerpt ? `<div class="excerpt">${d.excerpt}</div>` : ''}</a>`).join('')
-            : '<div class="empty">本项目内无结果</div>';
-          pbox.hidden = false;
-        } catch { pbox.hidden = true; }
-      }, 160));
+        const hits = cards.filter((c) => c.hay.includes(q)).slice(0, 8);
+        pbox.innerHTML = hits.length
+          ? hits.map((c) => `<a href="${c.url}?q=${encodeURIComponent(q)}"><b>${mark(c.title, q)}</b><span>${esc(c.meta)}</span>${c.summary ? `<div class="excerpt">${mark(c.summary, q)}</div>` : ''}</a>`).join('')
+          : '<div class="empty">本项目内无结果</div>';
+        pbox.hidden = false;
+      }, 120));
       pq.addEventListener('keydown', (e) => {
         if (e.key !== 'Enter') return;
         const first = pbox.querySelector('a');

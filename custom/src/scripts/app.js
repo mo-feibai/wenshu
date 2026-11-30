@@ -14,7 +14,6 @@
 const html = document.documentElement;
 const UNASSIGNED = '未分领域';
 const SB_KEY = 'ws-sidebar-scroll';
-const PROJ_KEY = 'ws-side-projects';
 
 const STATUS_TEXT = {
   pending: '待处理', executed: '已执行', implemented: '已实现',
@@ -139,50 +138,15 @@ function applyStatusMap(docs) {
   });
 
   let total = 0;
-  const byProject = new Map();
-  const byDomain = new Map();
   const byType = { sql: 0, api: 0 };
   for (const id of Object.keys(docs)) {
     const info = docs[id];
     if (!info || info.status !== 'pending') continue;
     total++;
-    const p = info.project || '';
-    byProject.set(p, (byProject.get(p) || 0) + 1);
-    const d = (info.domain || '').trim() || UNASSIGNED;
-    const key = p + '\u0000' + d;
-    byDomain.set(key, (byDomain.get(key) || 0) + 1);
     const t = info.type || '';
     if (t === 'sql') byType.sql++;
     else if (t === 'api' || t === 'openapi') byType.api++;
   }
-
-  const chip = document.querySelector('[data-pending-chip]');
-  if (chip) {
-    const label = '待办 ' + total + ' 项';
-    chip.title = label;
-    chip.setAttribute('aria-label', label);
-  }
-  const badge = document.querySelector('[data-pending-badge]');
-  if (badge) {
-    badge.textContent = String(total);
-    badge.hidden = total === 0;
-  }
-  document.querySelectorAll('[data-nav-pending]').forEach((el) => {
-    el.textContent = String(total);
-  });
-  document.querySelectorAll('[data-proj-pending]').forEach((el) => {
-    const n = byProject.get(el.getAttribute('data-name') || '') || 0;
-    el.textContent = String(n);
-    el.hidden = n === 0;
-  });
-  document.querySelectorAll('[data-proj-stat]').forEach((el) => {
-    const key = (el.getAttribute('data-project') || '') + '\u0000' + (el.getAttribute('data-domain') || '');
-    const n = byDomain.get(key) || 0;
-    const dot = el.querySelector('.dot');
-    const count = el.querySelector('.count');
-    if (dot) dot.hidden = n === 0;
-    if (count) count.hidden = n > 0;
-  });
   document.querySelectorAll('[data-stat-pending]').forEach((el) => {
     const kind = el.getAttribute('data-stat-pending');
     const n = kind === 'all' ? total : (kind === 'sql' ? byType.sql : byType.api);
@@ -207,24 +171,6 @@ function initSidebar() {
   if (!sidebar || sidebar.dataset.wsBound) return;
   sidebar.dataset.wsBound = '1';
 
-  let openProjects = new Set();
-  try { openProjects = new Set(JSON.parse(sessionStorage.getItem(PROJ_KEY) || '[]')); } catch (_) {}
-
-  sidebar.querySelectorAll('.side-project').forEach((group) => {
-    const name = group.dataset.name;
-    const btn = group.querySelector('.side-project-name');
-    if (!btn) return;
-    if (openProjects.has(name)) group.classList.add('open');
-    const syncAria = () => btn.setAttribute('aria-expanded', group.classList.contains('open') ? 'true' : 'false');
-    syncAria();
-    btn.addEventListener('click', () => {
-      const open = group.classList.toggle('open');
-      if (open) openProjects.add(name); else openProjects.delete(name);
-      try { sessionStorage.setItem(PROJ_KEY, JSON.stringify([...openProjects])); } catch (_) {}
-      syncAria();
-    });
-  });
-
   try {
     const y = sessionStorage.getItem(SB_KEY);
     if (y !== null) sidebar.scrollTop = Number(y) || 0;
@@ -247,7 +193,7 @@ function initSidebar() {
     });
   }
 
-  const active = sidebar.querySelector('.side-topic.active');
+  const active = sidebar.querySelector('.nav-item.active, .side-project-link.active');
   if (active && sidebar.clientHeight) {
     const sRect = sidebar.getBoundingClientRect();
     const aRect = active.getBoundingClientRect();
@@ -257,7 +203,6 @@ function initSidebar() {
     }
   }
 }
-
 /* ---------------- 搜索 ---------------- */
 
 let pf = null;

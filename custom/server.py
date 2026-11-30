@@ -2178,7 +2178,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             _URL_MAP = build_url_map()
             if isinstance(info, dict) and info.get("id") and "url" in info:
                 info["url"] = doc_url(str(info["id"]))
-            if embed_index is not None and isinstance(info, dict) and info.get("id"):
+            # 状态翻转（rebuild=False）不改正文，向量来自正文、retired 过滤看 retired_at，
+            # 都不受 status 影响；此处若也刷新会让一次切换白白重嵌入整篇文档（实测 4~18s）。
+            if rebuild and embed_index is not None and isinstance(info, dict) and info.get("id"):
                 try:
                     mode = embed_index.refresh_after_write(read_entries())
                     if info.pop("_suggest", False):
@@ -2762,14 +2764,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             today = datetime.date.today().isoformat()
             if action == "restore":
                 if not meta.get("stale_at") and not meta.get("retired_at"):
-                    return {"id": entry["id"], "action": "restore", "message": "无需恢复（无淘汰标记）",
+                    return {"id": entry["id"], "action": "restore", "message": "无需恢复（无淘汰标记）", "unchanged": True,
                             "url": doc_url(entry["id"]), "commit_message": "chore: noop retire"}
                 remove_entry_fields(entry, ["stale_at", "retired_at"])
                 return {"id": entry["id"], "action": "restore", "message": "已恢复（清除淘汰标记）",
                         "url": doc_url(entry["id"]), "commit_message": f"chore: 淘汰 {entry['id']} — restore"}
             if action == "stale":
                 if meta.get("stale_at"):
-                    return {"id": entry["id"], "action": "stale", "message": "已标记过期",
+                    return {"id": entry["id"], "action": "stale", "message": "已标记过期", "unchanged": True,
                             "stale_at": meta["stale_at"], "url": doc_url(entry["id"]),
                             "commit_message": "chore: noop retire"}
                 if not force:
@@ -2784,7 +2786,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                         "url": doc_url(entry["id"]), "commit_message": f"chore: 淘汰 {entry['id']} — stale（{reason}）"}
             # action == "retired"
             if meta.get("retired_at"):
-                return {"id": entry["id"], "action": "retired", "message": "已淘汰",
+                return {"id": entry["id"], "action": "retired", "message": "已淘汰", "unchanged": True,
                         "retired_at": meta["retired_at"], "url": doc_url(entry["id"]),
                         "commit_message": "chore: noop retire"}
             stale_at = meta.get("stale_at")
@@ -3005,6 +3007,22 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             except Exception:
                 return self.json_response(400, {"error": "请求格式错误"})
             return self.api_status(payload)
+        if parsed.path == "/api/retire":
+            if not self.is_authed():
+                return self.json_response(401, {"error": "未登录"})
+            try:
+                payload = json.loads(body.decode("utf-8"))
+            except Exception:
+                return self.json_response(400, {"error": "请求格式错误"})
+            return self.admin_retire(payload)
+        if parsed.path == "/api/review-delete":
+            if not self.is_authed():
+                return self.json_response(401, {"error": "未登录"})
+            try:
+                payload = json.loads(body.decode("utf-8"))
+            except Exception:
+                return self.json_response(400, {"error": "请求格式错误"})
+            return self.admin_delete(payload)
         if parsed.path == "/api/share":
             if not self.is_authed():
                 return self.json_response(401, {"error": "未登录"})

@@ -86,7 +86,7 @@ import Base from '../layouts/Base.astro';
         if (r.status === 401) { location.href = '/login?next=/shares/'; return; }
         render(await r.json());
       } catch (e) {
-        app.innerHTML = `<p style="color:#f87171;text-align:center;padding:24px">加载失败：${esc(e.message)}</p>`;
+        app.innerHTML = `<p style="color:var(--red);text-align:center;padding:24px">加载失败：${esc(e.message)}</p>`;
       }
     }
     load();

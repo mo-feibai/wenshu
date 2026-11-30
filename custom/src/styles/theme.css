@@ -63,7 +63,6 @@ body {
 .project-hero h1,
 .doc-head h1,
 .section-title,
-.project-groups .type-group h2,
 .entry-card h3,
 .project-card h3,
 .stat .num,
@@ -103,10 +102,6 @@ body {
   background: linear-gradient(to bottom, var(--accent), var(--violet));
   flex: none;
 }
-.project-groups .type-group h2 {
-  font-size: var(--t-lg);
-  font-weight: 700;
-}
 .entry-card h3,
 .project-card h3 {
   font-size: var(--t-md);
@@ -137,29 +132,27 @@ body {
 
 /* 中文没有大小写：所有 uppercase + letter-spacing 的「小标签」全部改回正常写法，
    否则只会让字散开、更像机器生成的界面 */
-.side-project-name,
 .meta-rail h4,
 .meta-toggle,
 .toc-title,
 .toc-head,
-.pending-table th {
+.pending-table th,
+.side-group-title {
   text-transform: none;
   letter-spacing: 0;
   font-size: var(--t-xs);
   font-weight: 600;
   color: var(--muted);
 }
-.side-project-name { color: var(--faint); font-size: var(--t-sm); }
-.side-topic,
-.side-domain-link { font-size: var(--t-base); }
-.nav-item { font-size: var(--t-base); }
+.side-project-link,
+.side-topic { font-size: var(--t-base); color: var(--text); }
+.nav-item { font-size: var(--t-base); }.nav-item { font-size: var(--t-base); }
 
 /* ---------- 3. 分层表面：卡片 / 底纹 / 边界 ---------- */
 .stat,
 .project-card,
 .entry-card,
 .pending-table,
-.project-toc,
 .rail-card,
 .diff-block {
   background: var(--s-raise);
@@ -231,16 +224,13 @@ body {
   box-shadow: 0 1px 0 var(--glass-line), 0 6px 24px rgba(0, 0, 0, 0.12);
 }
 .sidebar {
-  background: color-mix(in srgb, var(--bg-soft) 62%, transparent);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
-  backdrop-filter: blur(18px) saturate(140%);
-  border-right-color: var(--glass-line);
+  background: var(--s-sunken);
+  border-right-color: var(--s-line-soft);
 }
 .sidebar-footer {
-  background: linear-gradient(to top, color-mix(in srgb, var(--bg-soft) 92%, transparent) 68%, transparent);
+  background: linear-gradient(to top, var(--s-sunken) 78%, transparent);
 }
-.rail-card,
-.project-toc {
+.rail-card {
   background: var(--glass-bg);
   -webkit-backdrop-filter: blur(16px) saturate(150%);
   backdrop-filter: blur(16px) saturate(150%);
@@ -248,13 +238,18 @@ body {
   box-shadow: var(--e-2);
 }
 .rail-card { border-radius: 16px; }
-.search-results,
 .search-nav,
 .share-card {
   background: var(--glass-bg);
   -webkit-backdrop-filter: blur(20px) saturate(160%);
   backdrop-filter: blur(20px) saturate(160%);
   border-color: var(--glass-line);
+  box-shadow: var(--e-3);
+}
+/* 搜索下拉压在卡片正文之上，必须不透明，否则背后文字会透上来（顶栏与项目页两处共用此类） */
+.search-results {
+  background: var(--s-raise);
+  border-color: var(--s-line);
   box-shadow: var(--e-3);
 }
 .share-card { border-radius: 18px; }
@@ -282,7 +277,7 @@ body {
 .section-title,
 .chips,
 .pending-table,
-.project-groups .type-group {
+.project-groups .project-cards {
   animation: ws-rise 0.42s cubic-bezier(0.22, 0.61, 0.36, 1) both;
 }
 .stats,
@@ -290,23 +285,21 @@ body {
 .grid,
 .cards,
 .pending-table { animation-delay: 0.08s; }
-.project-groups .type-group:nth-child(2) { animation-delay: 0.06s; }
-.project-groups .type-group:nth-child(3) { animation-delay: 0.1s; }
-.project-groups .type-group:nth-child(4) { animation-delay: 0.14s; }
+.project-groups .project-cards { animation-delay: 0.06s; }
 .topbar { animation: ws-fade 0.3s ease both; }
 
 .badge,
 .chip,
 .copy-btn,
 .nav-item,
+.side-project-link,
 .side-topic,
 .project-card,
 .entry-card,
 .stat,
 .icon-btn,
 #theme-toggle,
-.rail-card,
-.project-toc {
+.rail-card {
   transition:
     background-color 0.16s ease,
     border-color 0.16s ease,
@@ -317,12 +310,19 @@ body {
 .chip:hover,
 .copy-btn:hover { border-color: color-mix(in srgb, var(--accent) 60%, var(--s-line)); }
 .nav-item:hover,
+.side-project-link:hover,
 .side-topic:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.nav-item.active,
+.side-project-link.active,
+.side-topic.active {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
 
 /* 滚动条：细一点，和玻璃层不打架 */
 .sidebar,
 .rail-card,
-.project-toc,
 .prose pre,
 .mshare-list {
   scrollbar-width: thin;
@@ -330,20 +330,17 @@ body {
 }
 .sidebar::-webkit-scrollbar,
 .rail-card::-webkit-scrollbar,
-.project-toc::-webkit-scrollbar,
 .prose pre::-webkit-scrollbar,
 .mshare-list::-webkit-scrollbar { width: 8px; height: 8px; }
 .sidebar::-webkit-scrollbar-thumb,
 .rail-card::-webkit-scrollbar-thumb,
-.project-toc::-webkit-scrollbar-thumb,
 .prose pre::-webkit-scrollbar-thumb,
 .mshare-list::-webkit-scrollbar-thumb {
   background: var(--s-line);
   border-radius: 999px;
 }
 .sidebar::-webkit-scrollbar-track,
-.rail-card::-webkit-scrollbar-track,
-.project-toc::-webkit-scrollbar-track { background: transparent; }
+.rail-card::-webkit-scrollbar-track { background: transparent; }
 
 /* ---------- 6. 补齐：此前只在 global.css 里有旧扁平样式的组件 ---------- */
 
@@ -529,17 +526,6 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* 6.10 右栏目录链接（toc-link 在项目页右栏） */
-.toc-link {
-  color: var(--muted);
-  font-size: var(--t-sm);
-  border-left: 2px solid var(--s-line-soft);
-  padding: 3px 0 3px 10px;
-  transition: color 0.16s ease, border-color 0.16s ease;
-}
-.toc-link:hover { color: var(--text); border-left-color: color-mix(in srgb, var(--accent) 45%, var(--s-line)); }
-.toc-link.active { color: var(--accent); border-left-color: var(--accent); font-weight: 600; }
-
 /* 6.11 表格内的徽章与等宽列（评审/分享页） */
 .pending-table .badge,
 .shares-table .badge { font-size: var(--t-xs); padding: 2px 8px; }
@@ -566,7 +552,7 @@ body {
   .section-title,
   .chips,
   .pending-table,
-  .project-groups .type-group,
+  .project-groups .project-cards,
   .topbar {
     animation: none !important;
   }
@@ -575,7 +561,8 @@ body {
 
 @media (max-width: 980px) {
   .topbar,
-  .sidebar { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .sidebar,
+  .project-sticky-bar { -webkit-backdrop-filter: none; backdrop-filter: none; }
   .hero h1,
   .project-hero h1 { font-size: 26px; }
   .section-title { font-size: var(--t-md); }

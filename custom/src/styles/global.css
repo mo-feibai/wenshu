@@ -200,48 +200,41 @@ mark.search-hit.current {
   padding: 18px 12px 40px; background: var(--bg-soft);
   position: sticky; top: 58px; height: calc(100vh - 58px); overflow-y: auto;
 }
-.nav-item {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 8px 12px; border-radius: 9px; color: var(--muted); font-weight: 600; font-size: 13px;
+.nav-item,
+.side-project-link {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 8px 12px; border-radius: 9px; color: var(--text); font-weight: 600; font-size: 13px;
+  line-height: 1.5;
 }
-.nav-item:hover { background: var(--accent-soft); color: var(--text); }
-.nav-item.active { background: var(--accent-soft); color: var(--accent); }
+.nav-item:hover,
+.side-project-link:hover { background: var(--accent-soft); color: var(--text); }
+.nav-item.active,
+.side-project-link.active {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
 .badge-count {
   min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px;
   display: inline-flex; align-items: center; justify-content: center;
   font-size: 12px; font-weight: 600; background: var(--border); color: var(--muted);
 }
 .badge-count.warning { background: var(--amber-soft); color: var(--amber); }
-.side-project { margin-top: 18px; }
-.side-project-name {
-  display: flex; align-items: center; gap: 8px; width: 100%;
-  padding: 0 12px 6px; border: 0; background: none; cursor: pointer;
-  font: inherit; font-size: 12px; letter-spacing: 1px; text-align: left;
-  color: var(--faint); text-transform: uppercase; font-weight: 700;
+.side-group-title {
+  margin: 16px 12px 6px; padding-top: 12px;
+  border-top: 1px solid var(--border-soft);
+  font-size: 11.5px; font-weight: 600; color: var(--muted);
 }
-.side-project-name:hover { color: var(--text); }
+.side-projects { display: flex; flex-direction: column; gap: 2px; }
 .side-project-label { min-width: 0; overflow-wrap: anywhere; }
-.side-caret {
-  margin-left: auto; flex: none; width: 13px; height: 13px;
-  transition: transform 0.15s ease;
-}
-.side-project.open .side-caret { transform: rotate(90deg); }
-.side-topics { display: none; flex-direction: column; gap: 3px; }
-.side-project.open .side-topics { display: flex; }
 .side-topic {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   padding: 5px 12px 5px 18px; border-radius: 8px; color: var(--muted); font-size: 13px;
   line-height: 1.5;
 }
 .side-topic:hover { background: var(--accent-soft); color: var(--text); }
-.side-topic.active { color: var(--accent); background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
-.side-topic .count { font-size: 12px; color: var(--faint); }
-.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-.dot.pending { background: var(--amber); box-shadow: 0 0 0 3px var(--amber-soft); }
-
-/* 侧栏瘦身方案 B：领域是直接进入项目页筛选的链接，不再铺开类型与文档 */
-.side-domain-link { font-size: 12.5px; }
-
+.side-topic.active { color: var(--accent); background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+.side-topic .count { font-size: 12px; color: var(--muted); }
 .icon-btn {
   width: 34px; height: 34px;
   display: inline-flex; align-items: center; justify-content: center;
@@ -268,39 +261,14 @@ html.shared .pending-chip { display: none; }
 /* 模块分享：related 区块由脚本按模块范围过滤后整体隐藏；单篇分享沿用整体隐藏 */
 .shared:not(.module-mode) .related-block { display: none; }
 /* 模块模式的侧栏只显示模块清单，隐藏全站导航与退出入口 */
-html.module-mode .sidebar nav, html.module-mode .sidebar-footer { display: none; }
+html.module-mode .sidebar nav, html.module-mode .sidebar-footer, html.module-mode .side-group-title { display: none; }
 html.module-mode .search-wrap { display: block; }
 
 .content { padding: 28px 36px 60px; max-width: 1180px; margin: 0 auto; }
 
-/* ---------- 项目页：左侧内容 + 右侧 sticky 目录 ---------- */
-/* 侧栏瘦身方案 B：文档清单从全局侧栏移到项目页右栏，按类型分组。 */
-.project-layout { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 28px; align-items: start; }
+/* ---------- 项目页：文档卡片铺满，类型跳转由顶部 chips 承担 ---------- */
+.project-layout { min-width: 0; }
 .project-main { min-width: 0; }
-.project-toc {
-  position: sticky; top: 14px; max-height: calc(100vh - 40px); overflow-y: auto;
-  border: 1px solid var(--border); border-radius: 12px; padding: 14px 14px 18px;
-  background: var(--card); font-size: 12.5px;
-}
-.toc-title {
-  font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .8px;
-  color: var(--faint); margin-bottom: 10px; display: flex; justify-content: space-between; gap: 8px;
-}
-.toc-group { margin-top: 12px; }
-.toc-head {
-  font-size: 11px; color: var(--faint); text-transform: uppercase; letter-spacing: .5px;
-  padding-bottom: 4px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; gap: 8px;
-}
-.toc-link {
-  display: block; padding: 5px 6px; border-radius: 6px; color: var(--muted);
-  text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.toc-link:hover { background: var(--accent-soft); color: var(--accent); }
-.project-toc .count { font-size: 11px; color: var(--faint); }
-@media (max-width: 1000px) {
-  .project-layout { grid-template-columns: 1fr; }
-  .project-toc { position: static; max-height: none; }
-}
 
 /* ---------- 通用组件 ---------- */
 .badge {
@@ -460,7 +428,16 @@ html.shared .side-project { display: none; }
 }
 .project-search input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .project-search .search-results { top: 42px; }
-.project-tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 14px; }
+/* 项目页搜索+分类吸顶条：钉在顶栏(58px)下，滚动全程可搜索/筛选 */
+.project-sticky-bar {
+  position: sticky; top: 58px; z-index: 40;
+  margin: 0 0 16px; padding: 12px 0 10px;
+  background: color-mix(in srgb, var(--bg) 94%, transparent);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border-soft);
+}
+.project-sticky-bar .project-search { margin-top: 0; }
+.project-tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 10px; }
 .project-tools .type-filter { margin-top: 0; }
 .project-tools .module-share { margin-top: 0; }
 .project-hero .type-filter .chip { cursor: pointer; }

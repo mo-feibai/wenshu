@@ -8,71 +8,24 @@ import '../styles/theme.css';
 const entries = await getCollection('docs');
 const path = Astro.url.pathname;
 
-const UNASSIGNED_DOMAIN = '未分领域';
-
 const activeEntry = entries.find((e) => docUrl(e.id) === path);
-const activeDocUrl = activeEntry ? docUrl(activeEntry.id) : '';
 const activeProject = (() => {
   const m = path.match(/^\/projects\/([^/]+)\/?$/);
   if (m) return decodeURIComponent(m[1]);
   return activeEntry?.data.project ?? '';
 })();
-const activeTopic = (() => {
-  const m = path.match(/^\/topics\/([^/]+)\/?$/);
-  if (m) return decodeURIComponent(m[1]);
-  return activeEntry?.data.topic ?? '';
-})();
-const activeDomain = activeEntry ? (activeEntry.data.domain || '').trim() || UNASSIGNED_DOMAIN : '';
 
-type SideDomain = { name: string; count: number; pending: number };
-
-/* 侧栏只保留项目 → 领域两层：领域链接带 ?domain= 直接进项目页筛选。
-   类型与文档不再铺在全局侧栏（一个项目几十篇文档会把侧栏撑爆），
-   改为项目页右侧的 sticky 目录呈现。 */
-const projectMap = new Map<string, {
-  count: number;
-  pending: number;
-  topics: Set<string>;
-  domains: Map<string, { count: number; pending: number }>;
-}>();
+/* 侧栏只列项目：领域与文档清单归项目页右侧目录，待办数字只在「待办看板」出现。 */
+const projectMap = new Map<string, number>();
 for (const e of entries) {
-  let p = projectMap.get(e.data.project);
-  if (!p) {
-    p = { count: 0, pending: 0, topics: new Set(), domains: new Map() };
-    projectMap.set(e.data.project, p);
-  }
-  p.count++;
-  const pending = e.data.status === 'pending';
-  if (pending) p.pending++;
-  p.topics.add(e.data.topic);
-  /* 没有 domain 的文档不能从侧栏消失，统一归到「未分领域」 */
-  const domainName = (e.data.domain || '').trim() || UNASSIGNED_DOMAIN;
-  let d = p.domains.get(domainName);
-  if (!d) {
-    d = { count: 0, pending: 0 };
-    p.domains.set(domainName, d);
-  }
-  d.count++;
-  if (pending) d.pending++;
+  projectMap.set(e.data.project, (projectMap.get(e.data.project) || 0) + 1);
 }
-const compareDomain = (a: SideDomain, b: SideDomain) => {
-  if (a.name === UNASSIGNED_DOMAIN) return 1;
-  if (b.name === UNASSIGNED_DOMAIN) return -1;
-  return a.name.localeCompare(b.name, 'zh');
-};
 const projects = [...projectMap.entries()]
-  .map(([name, p]) => ({
-    name,
-    count: p.count,
-    pending: p.pending,
-    topics: [...p.topics],
-    domains: [...p.domains.entries()]
-      .map(([domainName, d]) => ({ name: domainName, count: d.count, pending: d.pending }))
-      .sort(compareDomain),
-  }))
+  .map(([name, count]) => ({ name, count }))
   .sort((a, b) => a.name.localeCompare(b.name));
 
 const totalPending = entries.filter((e) => e.data.status === 'pending').length;
+
 ---
 
 <!doctype html>
@@ -120,7 +73,7 @@ const totalPending = entries.filter((e) => e.data.status === 'pending').length;
     </header>
     <div class="shell">
       <aside class="sidebar">
-        <nav>
+        <nav class="side-nav">
           <a class={`nav-item ${path === '/' ? 'active' : ''}`} href="/">总览</a>
           <a class={`nav-item ${path.startsWith('/pending') ? 'active' : ''}`} href="/pending/">
             待办看板 <span class="badge-count warning" data-nav-pending>{totalPending}</span>
@@ -129,38 +82,18 @@ const totalPending = entries.filter((e) => e.data.status === 'pending').length;
           <a class={`nav-item ${path.startsWith('/shares') ? 'active' : ''}`} href="/shares/">分享管理</a>
           <a class="nav-item" href="/swagger/">接口交互</a>
         </nav>
-        {projects.map((p) => {
-          const isOpen = activeProject === p.name;
-          return (
-            <div class={`side-project ${isOpen ? 'open' : ''}`} data-name={p.name}>
-              <button class="side-project-name" type="button" aria-expanded={isOpen ? 'true' : 'false'}>
-                <span class="side-project-label">{p.name}</span>
-                <span class="badge-count warning" data-proj-pending data-name={p.name} hidden={p.pending === 0}>{p.pending}</span>
-                <svg class="side-caret" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M9 6l6 6-6 6" />
-                </svg>
-              </button>
-              <div class="side-topics">
-                <a class="side-topic side-project-home" href={`/projects/${encodeURIComponent(p.name)}/`}>
-                  <span>项目总览</span>
-                  <span class="count">{p.count}</span>
-                </a>
-                {p.domains.map((d) => (
-                  <a
-                    class={`side-topic side-domain-link ${activeDomain === d.name ? 'active' : ''}`}
-                    href={`/projects/${encodeURIComponent(p.name)}/?domain=${encodeURIComponent(d.name)}`}
-                  >
-                    <span>{d.name}</span>
-                    <span data-proj-stat data-project={p.name} data-domain={d.name}>
-                      <span class="dot pending" title="有未完成事项" hidden={d.pending === 0} />
-                      <span class="count" hidden={d.pending > 0}>{d.count}</span>
-                    </span>
-                  </a>
-                ))}
-              </div>
-            </div>
-          );
-        })}
+        <div class="side-group-title">项目</div>
+        <nav class="side-projects">
+          {projects.map((p) => (
+            <a
+              class={`side-project-link ${activeProject === p.name ? 'active' : ''}`}
+              href={`/projects/${encodeURIComponent(p.name)}/`}
+              title={`${p.name} · ${p.count} 篇文档`}
+            >
+              <span class="side-project-label">{p.name}</span>
+            </a>
+          ))}
+        </nav>
         <div class="sidebar-footer">
           <a class="icon-btn" href="/logout" title="退出登录" aria-label="退出登录">
             <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
