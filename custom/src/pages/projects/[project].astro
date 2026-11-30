@@ -160,7 +160,7 @@ const historical = docs.filter((d) => !isCurrent(d));
 </aside>
 </div>
 
-<script is:inline define:vars={{ projectName: project }}>
+<script is:inline data-astro-rerun define:vars={{ projectName: project }}>
   (() => {
     const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 

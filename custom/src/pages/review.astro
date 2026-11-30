@@ -13,7 +13,7 @@ import Base from '../layouts/Base.astro';
   </div>
 </Base>
 
-<script is:inline>
+<script is:inline data-astro-rerun>
   const app = document.getElementById('review-app');
   const STAGE_LABEL = { delete_pending: '待删除', retire_pending: '待淘汰', candidate: '候选', review_only: '人工审阅' };
   const CLS_LABEL = { A1: '历史版本', A2: '独立归档', B: '僵尸待办', C: '孤儿', D: '一次性', E: '废弃当前版' };

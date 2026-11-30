@@ -59,8 +59,8 @@ const recent = sorted.filter((e) => !e.data.retired_at).slice(0, 9);
 
   <section class="stats">
     <div class="stat"><div class="num">{total}</div><div class="label">文档总数</div></div>
-    <div class="stat"><div class="num pending">{pendingSql}</div><div class="label">待执行 SQL</div></div>
-    <div class="stat"><div class="num pending">{pendingApi}</div><div class="label">待实现接口</div></div>
+    <div class="stat"><div class="num pending" data-stat-pending="sql">{pendingSql}</div><div class="label">待执行 SQL</div></div>
+    <div class="stat"><div class="num pending" data-stat-pending="api">{pendingApi}</div><div class="label">待实现接口</div></div>
     <div class="stat"><div class="num green">{projectMap.size}</div><div class="label">项目 · {[...topicSets.values()].reduce((n, s) => n + s.size, 0)} 个主题（单篇 {totalSingleTopics}）</div></div>
   </section>
 
@@ -87,6 +87,6 @@ const recent = sorted.filter((e) => !e.data.retired_at).slice(0, 9);
 
   <h2 class="section-title">待办快照</h2>
   <p style="color:var(--muted);margin-top:-6px">
-    共 {pendingAll} 项待处理（SQL 待执行 {pendingSql} · 接口待实现 {pendingApi}），详见 <a href="/pending/" style="color:var(--accent)">待办看板</a>。
+    共 <span data-stat-pending="all">{pendingAll}</span> 项待处理（SQL 待执行 <span data-stat-pending="sql">{pendingSql}</span> · 接口待实现 <span data-stat-pending="api">{pendingApi}</span>），详见 <a href="/pending/" style="color:var(--accent)">待办看板</a>。
   </p>
 </Base>

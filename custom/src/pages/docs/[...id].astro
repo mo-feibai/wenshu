@@ -45,7 +45,7 @@ const rawFile =
 
 const domainName = (entry.data.domain || '').trim() || '未分领域';
 const targetLabel = entry.data.type === 'sql' ? 'executed（已执行）' : entry.data.type === 'api' || entry.data.type === 'openapi' ? 'implemented（已实现）' : 'final（定稿）';
-const flipCopy = `请将文枢文档「${entry.data.title}」的状态从 pending 改为 ${targetLabel}，文档 ID：${entry.id}。完成后重新构建站点。`;
+const flipCopy = `请将文枢文档「${entry.data.title}」的状态从 pending 改为 ${targetLabel}，文档 ID：${entry.id}。状态切换即时生效，无需重新构建站点。`;
 ---
 <Base>
   {/* 面包屑与 URL 逐段对应：项目 › 领域 › 类型 › 标题。
@@ -75,7 +75,7 @@ const flipCopy = `请将文枢文档「${entry.data.title}」的状态从 pendin
       <header class="doc-head">
         <div class="row" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
           <TypeBadge type={entry.data.type} version={entry.data.version} />
-          <StatusBadge status={entry.data.status} />
+          <StatusBadge status={entry.data.status} docId={entry.id} />
           {entry.data.stale_at && <span class="badge stale">已过期</span>}
           {entry.data.retired_at && <span class="badge retired">已淘汰</span>}
           <span style="color:var(--faint);font-size:12px" class="mono">{fmtDate(entry.data.date)}</span>
@@ -83,12 +83,11 @@ const flipCopy = `请将文枢文档「${entry.data.title}」的状态从 pendin
         <h1>{entry.data.title}</h1>
       </header>
 
-      {entry.data.status === 'pending' && (
-        <div class="banner">
-          本条目状态为 <b>待处理</b>：未执行 / 未实现前可直接修改；落地后请翻转状态自动冻结。
-          <button class="copy-btn" id="flip-btn" data-label="复制翻转指令" data-copy={flipCopy}>复制翻转指令</button>
-        </div>
-      )}
+      {/* 常驻渲染 + hidden 控制：状态是运行时翻转的，条件渲染会让横幅在翻回待处理时永远回不来。 */}
+      <div class="banner" id="pending-banner" hidden={entry.data.status !== 'pending'}>
+        本条目状态为 <b>待处理</b>：未执行 / 未实现前可直接修改；落地后请翻转状态自动冻结。
+        <button class="copy-btn" id="flip-btn" data-label="复制翻转指令" data-copy={flipCopy}>复制翻转指令</button>
+      </div>
 
       {supersedesEntry && (
         <div class="banner">
@@ -154,7 +153,7 @@ const flipCopy = `请将文枢文档「${entry.data.title}」的状态从 pendin
           {entry.data.domain && <div class="meta-row"><span class="k">领域</span><span class="v">{entry.data.domain}</span></div>}
           <div class="meta-row"><span class="k">主题</span><span class="v">{entry.data.topic}</span></div>
           <div class="meta-row"><span class="k">类型</span><span class="v">{entry.data.type}{entry.data.version ? ` v${entry.data.version}` : ''}</span></div>
-          <div class="meta-row"><span class="k">状态</span><span class="v"><StatusBadge status={entry.data.status} /></span></div>
+          <div class="meta-row"><span class="k">状态</span><span class="v"><StatusBadge status={entry.data.status} docId={entry.id} /></span></div>
           <div class="meta-row"><span class="k">日期</span><span class="v mono">{fmtDate(entry.data.date)}</span></div>
           {entry.data.updated && (
             <div class="meta-row"><span class="k">最近修订</span><span class="v">{fmtDate(entry.data.updated)}{entry.data.revision ? ` · 累计 ${entry.data.revision} 次` : ''}</span></div>
@@ -251,7 +250,7 @@ const flipCopy = `请将文枢文档「${entry.data.title}」的状态从 pendin
     </div>
   </div>
 
-  <script is:inline>
+  <script is:inline data-astro-rerun>
     (() => {
       const toc = document.querySelector('.toc');
       if (!toc) return;
@@ -403,8 +402,11 @@ const flipCopy = `请将文枢文档「${entry.data.title}」的状态从 pendin
 
     // ---------- 状态切换 ----------
     (() => {
-      // 访客（分享模式）不能改状态，也不要去请求受保护接口（否则控制台报 401）
-      if (document.documentElement.classList.contains('shared')) return;
+      // 访客（分享模式）不能改状态，也不要去请求受保护接口（否则控制台报 401）。
+      // 首屏时 app.js 还没跑，html.shared 尚未设置，所以同时看 URL。
+      const isSharedView = document.documentElement.classList.contains('shared')
+        || new URLSearchParams(location.search).get('share') === '1';
+      if (isSharedView) return;
       const box = document.querySelector('.status-switch');
       if (!box) return;
       const btns = document.getElementById('status-btns');
@@ -413,6 +415,9 @@ const flipCopy = `请将文枢文档「${entry.data.title}」的状态从 pendin
       const dtype = box.dataset.type;
       const cur = box.dataset.status;
       const title = box.dataset.title || '';
+      /* 选项与文案缓存到外层，切换成功后重建按钮时复用，避免重新请求 */
+      let options = null;
+      let optText = {};
 
       function say(text, kind) {
         msg.textContent = text;
@@ -423,8 +428,10 @@ const flipCopy = `请将文枢文档「${entry.data.title}」的状态从 pendin
       fetch('/api/status-options?type=' + encodeURIComponent(dtype))
         .then((r) => (r.status === 401 ? Promise.reject(new Error('未登录')) : r.json()))
         .then((d) => {
+          options = d.options || [];
+          optText = d.text || {};
           // 排除当前状态；archived 是单向终态，只在未归档时提供
-          const targets = (d.options || []).filter((s) => s !== cur);
+          const targets = options.filter((s) => s !== cur);
           if (!targets.length) { btns.innerHTML = '<span class="status-loading">无可切换状态</span>'; return; }
           btns.innerHTML = '';
           targets.forEach((s) => {
@@ -442,7 +449,7 @@ const flipCopy = `请将文枢文档「${entry.data.title}」的状态从 pendin
         const label = btn.textContent;
         const warn = target === 'archived'
           ? `确定将「${title}」标记为「${label}」？\n\n归档是单向终态，不能再翻回其它状态；需要恢复只能出新版本。`
-          : `确定将「${title}」的状态从「${cur}」改为「${label}」？`;
+          : `确定将「${title}」的状态从「${box.dataset.status}」改为「${label}」？`;
         if (!confirm(warn)) return;
         say('');
         btns.querySelectorAll('button').forEach((b) => { b.disabled = true; b.textContent = '切换中…'; });
@@ -458,9 +465,29 @@ const flipCopy = `请将文枢文档「${entry.data.title}」的状态从 pendin
           }
           const data = await res.json();
           if (!res.ok) throw new Error(data.error || '切换失败');
-          say('已切换为「' + (data.status || target) + '」，页面即将刷新…', 'ok');
-          btns.querySelectorAll('button').forEach((b) => { b.textContent = '已切换 ✓'; });
-          setTimeout(() => location.reload(), 900);
+          const next = data.status || target;
+          box.dataset.status = next;
+          window.__wsStatus?.setDoc(docId, next);
+          // 顶部「待处理」横幅跟随状态显隐，否则文案与徽章打架。
+          const banner = document.getElementById('pending-banner');
+          if (banner) banner.hidden = next !== 'pending';
+          say('已切换为「' + (optText[next] || next) + '」，已即时生效', 'ok');
+          // 重新渲染可选目标（排除新的当前状态），不再整页刷新
+          const opts = (options || []).filter((s) => s !== next);
+          btns.innerHTML = '';
+          if (!opts.length) {
+            btns.innerHTML = '<span class="status-loading">已到终态，无可切换状态</span>';
+          } else {
+            opts.forEach((s) => {
+              const b = document.createElement('button');
+              b.type = 'button';
+              b.className = 'copy-btn status-btn' + (s === 'archived' ? ' danger' : '');
+              b.textContent = optText[s] || s;
+              b.addEventListener('click', () => flip(s, b));
+              btns.appendChild(b);
+            });
+          }
+          await window.__wsStatus?.refresh();
         } catch (err) {
           say(err.message, 'err');
           btns.innerHTML = '';

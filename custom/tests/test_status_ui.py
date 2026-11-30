@@ -79,17 +79,23 @@ check("2b 未登录取集合被拒", st == 401, st)
 
 print("=== 页面切换 ===")
 st, r = jcall(o, "/api/status", {"id": tid, "status": "implemented"})
-check("3 pending→implemented 成功",
-      st == 200 and r.get("status") == "implemented" and r.get("built") and r.get("commit"), f"{st} {r}")
+check("3 pending→implemented 成功（不触发构建）",
+      st == 200 and r.get("status") == "implemented" and r.get("built") is False and r.get("commit"), f"{st} {r}")
 doc_url_path = urllib.parse.unquote(r.get("url", "")).strip("/")
 page = DIST / doc_url_path / "index.html"
 html = page.read_text(encoding="utf-8", errors="ignore") if page.exists() else ""
-check("3b 产物徽标已刷新为已实现", "已实现" in html, str(page))
-check("3c 页面含状态切换容器", "status-switch" in html and "/api/status" in html, "")
+check("3b 页面含状态切换容器", "status-switch" in html and "/api/status" in html, "")
+st, smap = jcall(o, "/api/status-map", None, "GET")
+check("3c 状态映射即时反映新状态（无需重建）",
+      st == 200 and smap.get("docs", {}).get(tid, {}).get("status") == "implemented", f"{st} {smap.get('docs', {}).get(tid)}")
+st, _ = jcall(opener(), "/api/status-map", None, "GET")
+check("3d 未登录取映射被拒", st == 401, st)
 
 print("=== 守卫 ===")
 st, r = jcall(o, "/api/status", {"id": tid, "status": "archived"})
 check("4 切换为归档", st == 200 and r.get("status") == "archived", f"{st} {r}")
+st, smap = jcall(o, "/api/status-map", None, "GET")
+check("4b 归档后映射同步", smap.get("docs", {}).get(tid, {}).get("status") == "archived", str(smap.get("docs", {}).get(tid)))
 st, r = jcall(o, "/api/status", {"id": tid, "status": "pending"})
 check("5 归档是单向终态（翻回被拒）", st == 400 and "终态" in r.get("error", ""), f"{st} {r}")
 st, r = jcall(o, "/api/status", {"id": tid, "status": "executed"})

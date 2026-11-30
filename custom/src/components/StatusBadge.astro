@@ -1,5 +1,5 @@
 ---
 import { statusText } from '../lib/helpers';
-const { status } = Astro.props;
+const { status, docId } = Astro.props;
 ---
-<span class={`badge ${status}`}>{statusText[status] ?? status}</span>
+<span class={`badge ${status}`} data-status-badge data-doc-id={docId ?? ''}>{statusText[status] ?? status}</span>

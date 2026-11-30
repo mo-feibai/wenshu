@@ -77,7 +77,7 @@ const versionChains = [...versionFamilies(list).families.values()].filter((f) =>
     </div>
   </div>
 
-  <script is:inline define:vars={{ topicName: topic }}>
+  <script is:inline data-astro-rerun define:vars={{ topicName: topic }}>
     (() => {
       const openBtn = document.getElementById('mshare-open');
       const modal = document.getElementById('mshare-modal');
@@ -175,7 +175,7 @@ const versionChains = [...versionFamilies(list).families.values()].filter((f) =>
             <>
               {i > 0 && <span class="version-arrow">→</span>}
               <a class={`version-chip ${e.data.status === 'pending' ? 'current' : ''}`} href={docUrl(e.id)}>
-                v{e.data.version} <StatusBadge status={e.data.status} />
+                v{e.data.version} <StatusBadge status={e.data.status} docId={e.id} />
               </a>
             </>
           ))}

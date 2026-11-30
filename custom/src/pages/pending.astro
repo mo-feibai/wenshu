@@ -16,7 +16,7 @@ const api = active.filter((e) => e.data.type === 'api' || e.data.type === 'opena
 
 const targetOf = (t: string) => (t === 'sql' ? 'executed（已执行）' : t === 'api' || t === 'openapi' ? 'implemented（已实现）' : 'final（定稿）');
 const flipInstruction = (e: any) =>
-  `请将文枢文档「${e.data.title}」的状态从 pending 改为 ${targetOf(e.data.type)}，文档 ID：${e.id}。完成后重新构建站点。`;
+  `请将文枢文档「${e.data.title}」的状态从 pending 改为 ${targetOf(e.data.type)}，文档 ID：${e.id}。`;
 
 // 行内状态切换：主目标（执行/实现）+ 归档。合法流转最终由服务端 /api/status 校验。
 const nextOf = (t: string) => (t === 'sql' ? 'executed' : t === 'api' || t === 'openapi' ? 'implemented' : 'final');
@@ -27,13 +27,13 @@ const labelOf: Record<string, string> = {
 <Base>
   <section class="hero">
     <h1>待办看板</h1>
-    <p>未落地前可持续修改；执行 / 实现完成后状态翻转并冻结。行内可直接切换状态（约 15 秒重建）。</p>
+    <p>未落地前可持续修改；执行 / 实现完成后状态翻转并冻结。行内直接切换，即时生效、无需等待重建。</p>
   </section>
 
   <div class="chips" id="chips">
-    <button class="chip active" data-kind="all">全部 {active.length}</button>
-    <button class="chip" data-kind="sql">待执行 SQL {sql.length}</button>
-    <button class="chip" data-kind="api">待实现接口 {api.length}</button>
+    <button class="chip active" data-kind="all">全部 <span data-chip-count="all">{active.length}</span></button>
+    <button class="chip" data-kind="sql">待执行 SQL <span data-chip-count="sql">{sql.length}</span></button>
+    <button class="chip" data-kind="api">待实现接口 <span data-chip-count="api">{api.length}</span></button>
   </div>
 
   <div class="table-scroll">
@@ -43,8 +43,8 @@ const labelOf: Record<string, string> = {
     </thead>
     <tbody>
       {active.map((e) => (
-        <tr data-kind={e.data.type === 'openapi' ? 'api' : e.data.type}>
-          <td><StatusBadge status={e.data.status} /></td>
+        <tr data-kind={e.data.type === 'openapi' ? 'api' : e.data.type} data-doc-row={e.id}>
+          <td><StatusBadge status={e.data.status} docId={e.id} /></td>
           <td><TypeBadge type={e.data.type} version={e.data.version} /></td>
           <td><a href={docUrl(e.id)}>{e.data.title}</a></td>
           <td class="topic-cell" title={e.data.topic}>{e.data.topic}</td>
@@ -56,7 +56,7 @@ const labelOf: Record<string, string> = {
           </td>
         </tr>
       ))}
-      {active.length === 0 && <tr><td colspan="6" style="text-align:center;color:var(--faint)">没有待办 🎉</td></tr>}
+      {active.length === 0 && <tr data-empty-row><td colspan="6" style="text-align:center;color:var(--faint)">没有待办 🎉</td></tr>}
     </tbody>
   </table>
 </div>
@@ -67,8 +67,8 @@ const labelOf: Record<string, string> = {
       <table class="pending-table">
         <tbody>
           {stale.map((e) => (
-            <tr data-kind={e.data.type === 'openapi' ? 'api' : e.data.type}>
-              <td><StatusBadge status={e.data.status} /></td>
+            <tr data-kind={e.data.type === 'openapi' ? 'api' : e.data.type} data-doc-row={e.id}>
+              <td><StatusBadge status={e.data.status} docId={e.id} /></td>
               <td><TypeBadge type={e.data.type} version={e.data.version} /></td>
               <td><a href={docUrl(e.id)}>{e.data.title}</a></td>
               <td class="topic-cell" title={e.data.topic}>{e.data.topic}</td>
@@ -86,20 +86,30 @@ const labelOf: Record<string, string> = {
     </details>
   )}
 </Base>
-<script is:inline>
+<script is:inline data-astro-rerun>
+  /* 待办看板：状态切换后行内即时生效，不整页刷新。
+     计数与侧栏徽章由 /api/status-map 重新拉取后统一改写（见 src/scripts/app.js）。 */
   const chips = document.querySelectorAll('#chips .chip');
+  const counts = {};
+  document.querySelectorAll('[data-chip-count]').forEach((el) => {
+    counts[el.dataset.chipCount] = Number(el.textContent || 0);
+  });
+  const setCount = (kind, n) => {
+    const el = document.querySelector('[data-chip-count="' + kind + '"]');
+    if (el) el.textContent = String(n);
+  };
+
   chips.forEach((chip) => {
     chip.addEventListener('click', () => {
       chips.forEach((c) => c.classList.remove('active'));
       chip.classList.add('active');
       const kind = chip.dataset.kind;
-      document.querySelectorAll('#ptable tbody tr').forEach((tr) => {
+      document.querySelectorAll('#ptable tbody tr[data-kind]').forEach((tr) => {
         tr.style.display = kind === 'all' || tr.dataset.kind === kind ? '' : 'none';
       });
     });
   });
 
-  // 行内状态切换（与服务端 _mutate_status 同一套校验）
   document.querySelectorAll('[data-status-btn]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const id = btn.dataset.id;
@@ -107,12 +117,13 @@ const labelOf: Record<string, string> = {
       const title = btn.dataset.title;
       const verb = to === 'executed' ? '已执行' : to === 'implemented' ? '已实现' : to === 'final' ? '已定稿' : '已归档';
       const warn = to === 'archived'
-        ? `确定将「${title}」归档？\n\n归档是单向终态，不能再翻回其它状态；需要恢复只能出新版本。`
-        : `确定将「${title}」标记为「${verb}」？`;
+        ? '确定将「' + title + '」归档？\n\n归档是单向终态，不能再翻回其它状态；需要恢复只能出新版本。'
+        : '确定将「' + title + '」标记为「' + verb + '」？';
       if (!confirm(warn)) return;
       const row = btn.closest('tr');
       const btns = row.querySelectorAll('button');
-      btns.forEach((b) => { b.disabled = true; b.textContent = '切换中…'; });
+      btns.forEach((b) => { b.disabled = true; });
+      btn.textContent = '切换中…';
       try {
         const res = await fetch('/api/status', {
           method: 'POST',
@@ -125,13 +136,30 @@ const labelOf: Record<string, string> = {
         }
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || '切换失败');
-        row.style.opacity = '.45';
-        btns.forEach((b) => { b.textContent = '已切换 ✓'; });
-        setTimeout(() => location.reload(), 1000);
+        btn.textContent = '已切换 ✓';
+        const kind = row.dataset.kind || '';
+        row.style.transition = 'opacity .25s ease';
+        row.style.opacity = '0';
+        setTimeout(() => {
+          row.remove();
+          const left = document.querySelectorAll('#ptable tbody tr[data-kind]');
+          if (!left.length && !document.querySelector('[data-empty-row]')) {
+            const tb = document.querySelector('#ptable tbody');
+            if (tb) tb.innerHTML = '<tr data-empty-row><td colspan="6" style="text-align:center;color:var(--faint)">没有待办 🎉</td></tr>';
+          }
+        }, 260);
+        counts.all = Math.max(0, (counts.all || 0) - 1);
+        setCount('all', counts.all);
+        if (kind === 'sql' || kind === 'api') {
+          counts[kind] = Math.max(0, (counts[kind] || 0) - 1);
+          setCount(kind, counts[kind]);
+        }
+        window.__wsStatus?.setDoc(id, data.status || to);
+        await window.__wsStatus?.refresh();
       } catch (err) {
         btns.forEach((b) => { b.disabled = false; });
         btn.textContent = '失败：' + err.message;
-        setTimeout(() => location.reload(), 3000);
+        setTimeout(() => { btn.textContent = '标记' + (verb === '已归档' ? '归档' : verb.replace('已', '')); }, 2500);
       }
     });
   });

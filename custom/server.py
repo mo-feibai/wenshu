@@ -1925,7 +1925,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         brief["meta"] = meta
         return self.json_response(200, brief)
 
-    def admin_write(self, mutate):
+    def admin_write(self, mutate, rebuild=True):
+        """写入口：rebuild=False 时只落盘 + 提交，不触发全站构建（状态翻转走这条路）。"""
         t0 = time.monotonic()
         with WRITE_LOCK:
             entries = read_entries()
@@ -1938,34 +1939,45 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self.json_response(exc.code, {"error": exc.message})
             except Exception as exc:  # noqa: BLE001
                 return self.json_response(500, {"error": f"内部错误: {exc}"})
-            ok, tail = run_build()
-            if not ok:
-                # 构建失败不能静默丢改动：先把工作区 diff 存成救援补丁，再回滚文档库
-                _, diff, _ = run_git(["diff", "HEAD"])
-                if diff.strip():
-                    try:
-                        (BASE / "build-failed-rescue.patch").write_text(diff + "\n", encoding="utf-8")
-                        log_line(f"write rollback: rescued {len(diff)}B diff -> build-failed-rescue.patch")
-                    except OSError:
-                        pass
-                run_git(["checkout", "--", "."])
-                # checkout 只还原已跟踪文件；本次新建的未跟踪文件必须显式删除，
-                # 否则「已回滚」是假的，文档库里会留下构建失败的新文档。
-                for created in sorted(p for p in (DOCS.rglob("*") if DOCS.exists() else [])
-                                      if p.is_file() and p not in before_files):
-                    try:
-                        created.unlink()
-                    except OSError:
-                        pass
-                for created_dir in sorted((p for p in (DOCS.rglob("*") if DOCS.exists() else [])
-                                           if p.is_dir() and p not in before_dirs),
-                                          key=lambda p: len(p.parts), reverse=True):
-                    try:
-                        created_dir.rmdir()
-                    except OSError:
-                        pass
-                log_line(f"write FAILED (build) in {time.monotonic() - t0:.1f}s | " + tail.replace("\n", " ⏎ ")[:600])
-                return self.json_response(500, {"error": "构建失败，已回滚（改动已存入 build-failed-rescue.patch）", "detail": tail})
+            tail = ""
+            if rebuild:
+                ok, tail = run_build()
+                if not ok:
+                    # 构建失败不能静默丢改动：先把工作区 diff 存成救援补丁，再回滚文档库
+                    _, diff, _ = run_git(["diff", "HEAD"])
+                    if diff.strip():
+                        try:
+                            (BASE / "build-failed-rescue.patch").write_text(diff + "\n", encoding="utf-8")
+                            log_line(f"write rollback: rescued {len(diff)}B diff -> build-failed-rescue.patch")
+                        except OSError:
+                            pass
+                    run_git(["checkout", "--", "."])
+                    # checkout 只还原已跟踪文件；本次新建的未跟踪文件必须显式删除，
+                    # 否则「已回滚」是假的，文档库里会留下构建失败的新文档。
+                    for created in sorted(p for p in (DOCS.rglob("*") if DOCS.exists() else [])
+                                          if p.is_file() and p not in before_files):
+                        try:
+                            created.unlink()
+                        except OSError:
+                            pass
+                    for created_dir in sorted((p for p in (DOCS.rglob("*") if DOCS.exists() else [])
+                                               if p.is_dir() and p not in before_dirs),
+                                              key=lambda p: len(p.parts), reverse=True):
+                        try:
+                            created_dir.rmdir()
+                        except OSError:
+                            pass
+                    log_line(f"write FAILED (build) in {time.monotonic() - t0:.1f}s | " + tail.replace("\n", " ⏎ ")[:600])
+                    return self.json_response(500, {"error": "构建失败，已回滚（改动已存入 build-failed-rescue.patch）", "detail": tail})
+            # noop（同状态重复切换）没有任何文件改动，此时 git commit 必然报
+            # "nothing to commit" 并让接口回 500。这里直接短路返回，语义也更诚实：
+            # 没改动就不该产生一次提交。
+            if isinstance(info, dict) and info.get("unchanged"):
+                invalidate_snapshot()
+                info.update({"ok": True, "built": bool(rebuild), "commit": ""})
+                log_line(f"write noop in {time.monotonic() - t0:.1f}s"
+                         f"{'' if rebuild else ' (no build)'} :: {info.get('id', '')}")
+                return self.json_response(200, info)
             msg = info.pop("commit_message", "chore: wenshu api update")
             add_code, _, add_err = run_git(["add", "-A"])
             if add_code != 0:
@@ -2002,8 +2014,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                         log_line(f"semantic index: {mode}")
                 except Exception as exc:                       # noqa: BLE001
                     log_line(f"semantic index failed: {type(exc).__name__}: {exc}")
-            info.update({"ok": True, "built": True, "commit": commit})
-            log_line(f"write ok in {time.monotonic() - t0:.1f}s commit={commit or '-'} :: {msg}")
+            info.update({"ok": True, "built": bool(rebuild), "commit": commit})
+            log_line(f"write ok in {time.monotonic() - t0:.1f}s"
+                     f"{'' if rebuild else ' (no build)'} commit={commit or '-'} :: {msg}")
             return self.json_response(200, info)
 
     def admin_lint(self, qs):
@@ -2221,10 +2234,39 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return self.admin_write(lambda entries: _mutate_status(entries, payload))
 
     def api_status(self, payload):
-        """页面用的状态切换入口（session 门禁）。与 admin_status 共用同一 mutate。"""
+        """页面用的状态切换入口（session 门禁）。与 admin_status 共用同一 mutate。
+
+        不触发全站构建：状态不再是构建输入，页面通过 /api/status-map 在运行时取最新值。
+        构建只由内容变更（新建/版本化/正文修改）触发。
+        """
         if not self.is_authed():
             return self.json_response(401, {"error": "未登录"})
-        return self.admin_write(lambda entries: _mutate_status(entries, payload))
+        return self.admin_write(lambda entries: _mutate_status(entries, payload), rebuild=False)
+
+    def api_status_map(self):
+        """运行时状态映射（session 门禁）：{id: {status, lifecycle, type, project, domain, topic}}。
+
+        静态 HTML 里的状态是构建期快照；页面加载后用它覆盖，因此状态翻转无需重建站点。
+        """
+        if not self.is_authed():
+            return self.json_response(401, {"error": "未登录"})
+        docs = {}
+        for e in read_entries():
+            m = e["meta"]
+            lifecycle = ""
+            if m.get("retired_at"):
+                lifecycle = "retired"
+            elif m.get("stale_at"):
+                lifecycle = "stale"
+            docs[e["id"]] = {
+                "status": m.get("status", ""),
+                "lifecycle": lifecycle,
+                "type": m.get("type", ""),
+                "project": m.get("project", ""),
+                "domain": m.get("domain", ""),
+                "topic": m.get("topic", ""),
+            }
+        return self.json_response(200, {"docs": docs, "ts": int(now_ts())})
 
     def api_status_options(self, qs):
         """合法状态集合。页面据此渲染按钮，避免前端硬编码与服务端漂移。"""
@@ -2652,6 +2694,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 self.json_response(404, {"error": "unknown admin endpoint"})
         elif path == "/api/status-options":
             self.api_status_options(qs)
+        elif path == "/api/status-map":
+            self.api_status_map()
         elif path == "/api/review":
             if not self.is_authed():
                 self.json_response(401, {"error": "未登录"})
